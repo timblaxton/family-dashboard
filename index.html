@@ -147,6 +147,28 @@
   }
   .chore .name { font-size: 0.85rem; line-height: 1.25; }
   .chore.checked .name { text-decoration: line-through; color: var(--muted); }
+
+  /* 2027 pushup / pull-up trackers */
+  #trackers { margin: 14px 0 4px; }
+  #trackers h2 { text-align:center; font-size:1.05rem; margin:0 0 2px; }
+  #trackers .sub { text-align:center; color:var(--muted); font-size:0.75rem; margin:0 0 10px; }
+  .tracker-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:620px){ .tracker-grid{grid-template-columns:1fr;} }
+  .tracker-card { background:var(--card); border:1px solid var(--line); border-top:4px solid var(--kc,#ccc); border-radius:14px; padding:10px 12px; box-shadow:0 2px 6px rgba(0,0,0,0.04); }
+  .tracker-head { display:flex; justify-content:space-between; align-items:baseline; }
+  .tracker-head h3 { margin:0; font-size:0.95rem; }
+  .tracker-total { font-size:1.35rem; font-weight:800; }
+  .tracker-total small { font-size:0.7rem; color:var(--muted); font-weight:600; }
+  .tracker-meta { font-size:0.72rem; color:var(--muted); margin:2px 0 6px; }
+  .tracker-bar { height:8px; background:#efe7d6; border-radius:6px; overflow:hidden; }
+  .tracker-fill { height:100%; width:0%; background:var(--kc,var(--green)); border-radius:6px; transition:width .3s ease; }
+  .tracker-controls { display:flex; gap:6px; margin-top:9px; align-items:center; }
+  .tracker-controls button { border:1px solid var(--line); background:#fbf7ee; border-radius:10px; min-width:42px; height:42px; font-size:1rem; font-weight:700; cursor:pointer; color:var(--ink); }
+  .tracker-controls button:active { background:#f3ecdd; }
+  .tracker-controls input { flex:1; min-width:0; height:42px; border:1px solid var(--line); border-radius:10px; padding:0 10px; font-size:1rem; text-align:center; }
+  .tracker-controls .add-btn { background:var(--green); color:#fff; border-color:var(--green); padding:0 16px; }
+  .tracker-today { font-size:0.75rem; font-weight:700; margin-top:7px; }
+  .tracker-today.met { color:var(--green); }
   #reset-btn {
     display: block;
     width: 100%;
@@ -253,6 +275,13 @@
 <p class="rewards-note">Each chore = <b>1 ⭐</b> · Perfect day = <b>1 🕺 emote</b> · Ask Mom &amp; Dad what each tier earns! 🏆</p>
 
 <div class="grid" id="cards"></div>
+
+
+<section id="trackers">
+  <h2>💪 2027 Push-Up &amp; Pull-Up Challenge</h2>
+  <p class="sub">Enter today's reps — they add to your year total · Saved on this device</p>
+  <div class="tracker-grid" id="tracker-cards"></div>
+</section>
 
 <button id="reset-btn">Reset Progress</button>
 <footer>Checks &amp; stars save automatically on this device · Fresh checklist each morning · Stars are yours to keep ⭐</footer>
@@ -652,7 +681,129 @@
   document.getElementById("date-line").textContent =
     d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
+
+  /* ---------- 2027 pushup / pull-up trackers ---------- */
+  var TRACKERS = [
+    { name: "Lenny",   icon: "⚽", color: "#4a90d9", exercise: "push-ups", goal: 10 },
+    { name: "Rex",     icon: "🐐", color: "#5aa469", exercise: "push-ups", goal: 10 },
+    { name: "Jack",    icon: "🏀", color: "#e0784a", exercise: "push-ups", goal: 10 },
+    { name: "Etta",    icon: "🤸", color: "#c86dd7", exercise: "pull-ups", goal: 1 },
+    { name: "Jessica", icon: "🌸", color: "#e05a7a", exercise: "pull-ups", goal: 3 },
+    { name: "Tim",     icon: "🪵", color: "#8a6d3b", exercise: "pull-ups", goal: 3 }
+  ];
+  var TRACKER_KEY = "family-reps-2027-v1";
+  // Shape: { entries: { "2027-01-01": { "Lenny": 10, ... }, ... } }
+  function loadTrackers() {
+    try {
+      var d = JSON.parse(localStorage.getItem(TRACKER_KEY) || "null");
+      if (d && d.entries) return d;
+    } catch (e) {}
+    return { entries: {} };
+  }
+  var TR = loadTrackers();
+  function saveTrackers() {
+    try { localStorage.setItem(TRACKER_KEY, JSON.stringify(TR)); } catch (e) {}
+  }
+  function trackerTotal(name) {
+    var sum = 0;
+    Object.keys(TR.entries).forEach(function (day) { sum += TR.entries[day][name] || 0; });
+    return sum;
+  }
+  function trackerToday(name) {
+    var day = TR.entries[todayStr()];
+    return day ? (day[name] || 0) : 0;
+  }
+  function addReps(name, n) {
+    if (!n || isNaN(n)) return;
+    n = Math.round(n);
+    var day = todayStr();
+    if (!TR.entries[day]) TR.entries[day] = {};
+    TR.entries[day][name] = Math.max(0, (TR.entries[day][name] || 0) + n);
+    saveTrackers();
+    renderTrackers();
+    var person = TRACKERS.filter(function (x) { return x.name === name; })[0];
+    if (n > 0) toast("💪 " + name + ": +" + n + " " + person.exercise + " · " + trackerTotal(name) + " this year!");
+  }
+  function dayOfYear() {
+    var now = new Date();
+    var start = new Date(now.getFullYear(), 0, 0);
+    return Math.floor((now - start) / 86400000);
+  }
+  function renderTrackers() {
+    var wrap = document.getElementById("tracker-cards");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    var doy = dayOfYear();
+    TRACKERS.forEach(function (person) {
+      var total = trackerTotal(person.name);
+      var today = trackerToday(person.name);
+      var yearGoal = person.goal * 365;
+      var pace = person.goal * doy;
+      var pct = Math.min(100, yearGoal ? total / yearGoal * 100 : 0);
+
+      var card = document.createElement("div");
+      card.className = "tracker-card";
+      card.style.setProperty("--kc", person.color);
+
+      var head = document.createElement("div");
+      head.className = "tracker-head";
+      var h3 = document.createElement("h3");
+      h3.textContent = person.icon + " " + person.name + " · " + person.exercise;
+      var tot = document.createElement("div");
+      tot.className = "tracker-total";
+      tot.innerHTML = total + " <small>/ " + yearGoal + " in 2027</small>";
+      head.appendChild(h3); head.appendChild(tot);
+      card.appendChild(head);
+
+      var meta = document.createElement("div");
+      meta.className = "tracker-meta";
+      var diff = total - pace;
+      meta.textContent = "Goal " + person.goal + "+/day · pace for today: " + pace +
+        (diff >= 0 ? " · " + diff + " ahead 🎉" : " · " + Math.abs(diff) + " to catch up");
+      card.appendChild(meta);
+
+      var bar = document.createElement("div"); bar.className = "tracker-bar";
+      var fill = document.createElement("div"); fill.className = "tracker-fill";
+      fill.style.width = pct + "%";
+      bar.appendChild(fill); card.appendChild(bar);
+
+      var controls = document.createElement("div");
+      controls.className = "tracker-controls";
+      var minus = document.createElement("button"); minus.textContent = "−1";
+      minus.title = "Undo one";
+      minus.addEventListener("click", function () { addReps(person.name, -1); });
+      var input = document.createElement("input");
+      input.type = "number"; input.inputMode = "numeric"; input.min = "1";
+      input.placeholder = "Reps";
+      input.setAttribute("aria-label", person.name + " reps to add");
+      var add = document.createElement("button");
+      add.className = "add-btn"; add.textContent = "Add";
+      function submit() {
+        var n = parseInt(input.value, 10);
+        if (n > 0) addReps(person.name, n);
+        input.value = "";
+      }
+      add.addEventListener("click", submit);
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+      var quick = document.createElement("button");
+      quick.textContent = "+" + person.goal;
+      quick.title = "Add today's goal";
+      quick.addEventListener("click", function () { addReps(person.name, person.goal); });
+      controls.appendChild(minus); controls.appendChild(input);
+      controls.appendChild(add); controls.appendChild(quick);
+      card.appendChild(controls);
+
+      var todayLine = document.createElement("div");
+      todayLine.className = "tracker-today" + (today >= person.goal ? " met" : "");
+      todayLine.textContent = "Today: " + today + " / " + person.goal + (today >= person.goal ? " ✓ goal met!" : "");
+      card.appendChild(todayLine);
+
+      wrap.appendChild(card);
+    });
+  }
+
   render();
+  renderTrackers();
 })();
 </script>
 </body>
